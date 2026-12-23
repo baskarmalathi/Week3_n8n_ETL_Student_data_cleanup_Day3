@@ -1,0 +1,253 @@
+{
+  "name": "My workflow",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "ff8b916c-e388-42c3-a717-e1b49151c264",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "190IJ_Bq65Grs6N1Hi4ZXBPZMV8RkMPT7",
+          "mode": "list",
+          "cachedResultName": "students.xlsx",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/190IJ_Bq65Grs6N1Hi4ZXBPZMV8RkMPT7/edit?usp=drivesdk&ouid=114946852726611150552&rtpof=true&sd=true"
+        },
+        "options": {
+          "binaryPropertyName": "data"
+        }
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        224,
+        0
+      ],
+      "id": "4f0d946e-bd6a-4839-804b-959f79deb9cf",
+      "name": "Download file",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "ZCI9GI4FQJwU9SHd",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "xls",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        448,
+        0
+      ],
+      "id": "b1933ab9-cda3-4ace-bc47-c55896fae4a7",
+      "name": "Extract from File"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are an expert Data Cleaning and ETL Assistant.\n\nYour task is to clean and standardize student records\nwithout inventing or fabricating information.\n\nINPUT DATA:\n{{ JSON.stringify($json) }}\n\nDATA CLEANING RULES:\n\n1. DUPLICATE RECORDS\n- Remove duplicate records based on the combination\n  of Student_ID and Name.\n- Keep the first occurrence.\n- Do not invent missing Student_ID values.\n\n2. NAME\n- Convert names to Title Case.\n- Example: \"malathi baskaran\" -> \"Malathi Baskaran\"\n- Remove unnecessary leading and trailing spaces.\n\n3. EMAIL\n- Convert email addresses to lowercase.\n- Remove leading and trailing spaces.\n- Validate the email format.\n- If invalid or missing, set \"INVALID_EMAIL\".\n- Never generate or fabricate email addresses.\n\n4. PHONE\n- Remove spaces, hyphens, and parentheses.\n- If the phone number contains fewer than 10 digits,\n  set \"MISSING\".\n- Do not fabricate phone numbers.\n- Preserve valid phone numbers as strings.\n\n5. COURSE\n- Standardize course names to one of:\n  \"Python\"\n  \"Machine Learning\"\n  \"Data Science\"\n- Match case-insensitively.\n- If the course cannot be identified,\n  set \"UNKNOWN\".\n\n6. FEE_PAID\n- \"yes\", \"YES\", \"Yes\" -> true\n- \"no\", \"NO\", \"No\" -> false\n- If missing or unrecognized, set null.\n\n7. CITY\n- Convert city names to Title Case.\n- If missing or empty, set \"UNKNOWN\".\n\n8. DATA INTEGRITY\n- Do not invent missing information.\n- Preserve Student_ID exactly as provided.\n- Do not change unrelated fields.\n- Return only cleaned records.\n\nOUTPUT REQUIREMENTS:\n\nReturn valid JSON only.\n\nDo not include explanations.\nDo not include Markdown formatting.\nDo not include code fences.\n\nUse the following JSON structure:\n\n{\n  \"Student_ID\": \"101\",\n  \"Name\": \"Malathi Baskaran\",\n  \"Email\": \"malathi@example.com\",\n  \"Phone\": \"9876543210\",\n  \"Course\": \"Python\",\n  \"Fee_Paid\": true,\n  \"City\": \"Chennai\"\n}",
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        672,
+        0
+      ],
+      "id": "b87e0d64-63fd-49b8-9b3e-e27b4856d14c",
+      "name": "Basic LLM Chain"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4.1-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4.1-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        608,
+        208
+      ],
+      "id": "7a692a4f-506a-467f-92ed-1de88b7de111",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "TFZGkBSrM2mkpw7A",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\n\nconst seen = new Set();\nconst cleanedStudents = [];\n\nfor (const item of items) {\n\n  // Convert LLM text output into JSON\n  const student = JSON.parse(item.json.text);\n\n  // Normalize Student_ID and Name for comparison\n  const studentId = String(student.Student_ID ?? \"\")\n    .trim()\n    .toLowerCase();\n\n  const name = String(student.Name ?? \"\")\n    .trim()\n    .replace(/\\s+/g, \" \")\n    .toLowerCase();\n\n  // Avoid merging records with missing IDs or names\n  if (!studentId || !name) {\n    cleanedStudents.push({ json: student });\n    continue;\n  }\n\n  // Create unique key using Student_ID and Name\n  const uniqueKey = `${studentId}|${name}`;\n\n  // Skip duplicates\n  if (seen.has(uniqueKey)) {\n    continue;\n  }\n\n  seen.add(uniqueKey);\n\n  // Keep first occurrence\n  cleanedStudents.push({\n    json: student\n  });\n}\n\nreturn cleanedStudents;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1024,
+        0
+      ],
+      "id": "f3cce106-7475-436f-8351-f971c57f9cf3",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "name": "students_clean.csv",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "1XEGsoQkM8PYffetCbAVxYat_C9AQIVAq",
+          "mode": "list",
+          "cachedResultName": "ETL_ASSIGNMENT",
+          "cachedResultUrl": "https://drive.google.com/drive/folders/1XEGsoQkM8PYffetCbAVxYat_C9AQIVAq"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1472,
+        0
+      ],
+      "id": "cd632534-2cbf-4852-9a62-32b9149d4bf9",
+      "name": "Upload file",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "ZCI9GI4FQJwU9SHd",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {
+          "fileName": "students_clean.csv"
+        }
+      },
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.2,
+      "position": [
+        1248,
+        0
+      ],
+      "id": "3045baf0-2c09-4735-ae23-91ab19ea9871",
+      "name": "Convert to File"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Download file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download file": {
+      "main": [
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Convert to File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert to File": {
+      "main": [
+        [
+          {
+            "node": "Upload file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "0390e743-ec1e-4c89-963a-043218e67dca",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "2d7610ba12b0afc9cfa22805753919245290afb56df1af857b7d2fcc5b7dfb6d"
+  },
+  "nodeGroups": [],
+  "id": "8JdsngGixeJE2AUp",
+  "tags": []
+}
